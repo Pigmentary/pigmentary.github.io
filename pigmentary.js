@@ -1,6 +1,6 @@
 
 /*!
- * Pigmentary
+ * Pigmentary.js
  * Lightweight JavaScript palette library
  * No dependencies
  */
@@ -28,14 +28,13 @@
     let dataURL = DEFAULT_DATA_URL;
     let loadingPromise = null;
 
+
     /*
-     * Fetch palette data
+     * FETCH
+     * Load palette JSON.
      *
-     * options:
-     * {
-     *   url: "custom JSON URL",
-     *   refresh: true
-     * }
+     * Options:
+     * { url: "custom URL", refresh: true }
      */
 
     async function fetchPalettes(options = {}) {
@@ -44,7 +43,7 @@
             options = { url: options };
         }
 
-        const requestedURL = options.url || dataURL;
+        const requestedURL = options.url || DEFAULT_DATA_URL;
 
         if (options.refresh) {
             palettes = [];
@@ -70,7 +69,7 @@
 
             if (!response.ok) {
                 throw new Error(
-                    "Pigmentary: Unable to fetch palette data. HTTP " +
+                    "Pigmentary: Unable to fetch palettes. HTTP " +
                     response.status
                 );
             }
@@ -79,7 +78,7 @@
 
             if (!Array.isArray(data)) {
                 throw new Error(
-                    "Pigmentary: palettes.json must contain an array."
+                    "Pigmentary: Invalid palette JSON."
                 );
             }
 
@@ -107,7 +106,8 @@
 
 
     /*
-     * Return all loaded palettes
+     * ALL
+     * Return all loaded palettes.
      */
 
     function all() {
@@ -116,14 +116,15 @@
 
 
     /*
-     * Return a random palette ID
+     * RANDOM
+     * Return a random palette ID.
      */
 
     function random() {
 
         if (!palettes.length) {
             throw new Error(
-                "Pigmentary: Call Pigmentary.fetch() first."
+                "Pigmentary: Call fetch() first."
             );
         }
 
@@ -134,24 +135,15 @@
 
 
     /*
-     * Get palette by ID
-     *
-     * Returns:
-     * {
-     *   id,
-     *   name,
-     *   filename,
-     *   colors: [
-     *     { name, hex }
-     *   ]
-     * }
+     * GET
+     * Return palette information and colour array.
      */
 
     function get(id) {
 
         if (!palettes.length) {
             throw new Error(
-                "Pigmentary: Call Pigmentary.fetch() first."
+                "Pigmentary: Call fetch() first."
             );
         }
 
@@ -163,19 +155,18 @@
             );
         }
 
-        const colors = extractColors(palette.svg);
-
         return {
             id: palette.id,
             name: palette.name || "",
             filename: palette.filename || "",
-            colors: colors
+            colors: extractColors(palette.svg)
         };
     }
 
 
     /*
-     * Extract colour names and HEX values from SVG
+     * EXTRACT COLORS
+     * Extract colour names and HEX values from original SVG.
      */
 
     function extractColors(svgText) {
@@ -218,6 +209,7 @@
             }
 
             const hex = hexElement.textContent.trim();
+
             const name = nameElement
                 ? nameElement.textContent.trim()
                 : "";
@@ -236,12 +228,8 @@
 
 
     /*
-     * Resize SVG while preserving its aspect ratio
-     *
-     * size:
-     * { width: 1200, height: "auto" }
-     * { width: "auto", height: 600 }
-     * { width: 1200, height: 600 }
+     * RESIZE SVG
+     * Preserve aspect ratio when one dimension is auto.
      */
 
     function resizeSVG(svgText, size) {
@@ -261,7 +249,7 @@
 
         if (svg.nodeName.toLowerCase() !== "svg") {
             throw new Error(
-                "Pigmentary: Invalid SVG root element."
+                "Pigmentary: Invalid SVG root."
             );
         }
 
@@ -290,58 +278,47 @@
                 svg.getAttribute("height")
             );
 
-            if (
-                !originalWidth ||
-                !originalHeight
-            ) {
+            if (!originalWidth || !originalHeight) {
                 throw new Error(
-                    "Pigmentary: SVG has no usable dimensions."
+                    "Pigmentary: SVG dimensions unavailable."
                 );
             }
 
-            viewBox = "0 0 " +
-                originalWidth + " " +
-                originalHeight;
-
-            svg.setAttribute("viewBox", viewBox);
+            svg.setAttribute(
+                "viewBox",
+                "0 0 " + originalWidth + " " + originalHeight
+            );
         }
-
-        const requestedWidth = size.width;
-        const requestedHeight = size.height;
 
         let width = originalWidth;
         let height = originalHeight;
 
         if (
-            requestedWidth !== undefined &&
-            requestedWidth !== "auto" &&
-            requestedHeight === "auto"
+            size.width !== undefined &&
+            size.width !== "auto" &&
+            size.height === "auto"
         ) {
-            width = Number(requestedWidth);
+
+            width = Number(size.width);
             height = width * originalHeight / originalWidth;
 
         } else if (
-            requestedHeight !== undefined &&
-            requestedHeight !== "auto" &&
-            requestedWidth === "auto"
+            size.height !== undefined &&
+            size.height !== "auto" &&
+            size.width === "auto"
         ) {
-            height = Number(requestedHeight);
+
+            height = Number(size.height);
             width = height * originalWidth / originalHeight;
 
         } else {
 
-            if (
-                requestedWidth !== undefined &&
-                requestedWidth !== "auto"
-            ) {
-                width = Number(requestedWidth);
+            if (size.width !== undefined && size.width !== "auto") {
+                width = Number(size.width);
             }
 
-            if (
-                requestedHeight !== undefined &&
-                requestedHeight !== "auto"
-            ) {
-                height = Number(requestedHeight);
+            if (size.height !== undefined && size.height !== "auto") {
+                height = Number(size.height);
             }
         }
 
@@ -364,7 +341,111 @@
 
 
     /*
-     * Convert SVG string to PNG Blob
+     * HEX SVG
+     * Generate a new SVG:
+     * One colour per row.
+     * Colour rectangle on the left.
+     * Colour name and HEX code on the right.
+     */
+
+    function createHexSVG(colors, size) {
+
+        if (!colors.length) {
+            throw new Error(
+                "Pigmentary: No colours available."
+            );
+        }
+
+        const width = Number(size?.width) || 600;
+
+        const padding = 24;
+        const swatchWidth = 76;
+        const swatchHeight = 36;
+        const rowHeight = 64;
+        const gap = 4;
+
+        const height =
+            padding * 2 +
+            colors.length * rowHeight;
+
+        const textX = padding + swatchWidth + 20;
+
+        let rows = "";
+
+        colors.forEach(function (color, index) {
+
+            const y = padding + index * rowHeight;
+
+            const hex = escapeXML(color.hex);
+            const name = escapeXML(color.name);
+
+            rows += `
+                <g>
+                    <rect
+                        x="${padding}"
+                        y="${y}"
+                        width="${swatchWidth}"
+                        height="${swatchHeight}"
+                        rx="4"
+                        fill="${hex}"
+                    />
+
+                    <text
+                        x="${textX}"
+                        y="${y + 15}"
+                        font-family="Arial, sans-serif"
+                        font-size="13"
+                        fill="#555555"
+                    >${name}</text>
+
+                    <text
+                        x="${textX}"
+                        y="${y + 34}"
+                        font-family="Arial, sans-serif"
+                        font-size="15"
+                        font-weight="bold"
+                        fill="#222222"
+                    >${hex}</text>
+                </g>
+            `;
+        });
+
+        return `
+            <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="${width}"
+                height="${height}"
+                viewBox="0 0 ${width} ${height}"
+            >
+                <rect
+                    width="100%"
+                    height="100%"
+                    fill="#ffffff"
+                />
+
+                ${rows}
+            </svg>
+        `.trim();
+    }
+
+
+    /*
+     * ESCAPE XML
+     */
+
+    function escapeXML(value) {
+
+        return String(value || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&apos;");
+    }
+
+
+    /*
+     * SVG TO PNG
      */
 
     function svgToPNG(svgText) {
@@ -377,6 +458,7 @@
             );
 
             const url = URL.createObjectURL(blob);
+
             const image = new Image();
 
             image.onload = function () {
@@ -392,17 +474,11 @@
 
                     if (!context) {
                         throw new Error(
-                            "Pigmentary: Canvas is unavailable."
+                            "Pigmentary: Canvas unavailable."
                         );
                     }
 
-                    context.drawImage(
-                        image,
-                        0,
-                        0,
-                        canvas.width,
-                        canvas.height
-                    );
+                    context.drawImage(image, 0, 0);
 
                     canvas.toBlob(function (pngBlob) {
 
@@ -420,16 +496,18 @@
                     }, "image/png");
 
                 } catch (error) {
+
                     URL.revokeObjectURL(url);
                     reject(error);
                 }
             };
 
             image.onerror = function () {
+
                 URL.revokeObjectURL(url);
 
                 reject(new Error(
-                    "Pigmentary: Unable to load SVG for PNG conversion."
+                    "Pigmentary: Unable to load SVG."
                 ));
             };
 
@@ -439,13 +517,15 @@
 
 
     /*
-     * Display palette
+     * DISPLAY
      *
      * display(id, "svg", size)
      * display(id, "png", size)
+     * display(id, "hex", size)
      *
-     * SVG returns an SVG string.
-     * PNG returns a Blob.
+     * svg = Original palette artwork
+     * png = Original artwork as PNG Blob
+     * hex = New one-colour-per-row SVG
      */
 
     async function display(id, format = "svg", size) {
@@ -458,23 +538,34 @@
             );
         }
 
-        if (!palette.svg) {
-            throw new Error(
-                "Pigmentary: Palette has no SVG artwork."
-            );
-        }
-
         format = String(format).toLowerCase();
 
-        if (format !== "svg" && format !== "png") {
+        if (!["svg", "png", "hex"].includes(format)) {
             throw new Error(
-                "Pigmentary: Supported formats are svg and png."
+                "Pigmentary: Supported formats are svg, png and hex."
             );
         }
 
-        const svg = resizeSVG(palette.svg, size);
+        let svg;
 
-        if (format === "svg") {
+        if (format === "hex") {
+
+            const colors = extractColors(palette.svg);
+
+            svg = createHexSVG(colors, size);
+
+        } else {
+
+            if (!palette.svg) {
+                throw new Error(
+                    "Pigmentary: Palette has no SVG artwork."
+                );
+            }
+
+            svg = resizeSVG(palette.svg, size);
+        }
+
+        if (format === "svg" || format === "hex") {
             return svg;
         }
 
@@ -483,7 +574,7 @@
 
 
     /*
-     * Public API
+     * PUBLIC API
      */
 
     return Object.freeze({
